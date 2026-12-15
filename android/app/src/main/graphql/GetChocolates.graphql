@@ -1,0 +1,10 @@
+query GetChocolates {
+  chocolates {
+    id
+    name
+    description
+    cocoaPercentage
+    priceInCents
+    currency
+  }
+}

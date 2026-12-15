@@ -1,0 +1,12 @@
+.tools/
+.logs/
+**/bin/
+**/obj/
+**/TestResults/
+**/build/
+**/.gradle/
+**/.kotlin/
+**/local.properties
+.idea/
+.DS_Store
+dotnet-install.sh

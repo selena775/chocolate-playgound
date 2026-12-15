@@ -1,0 +1,72 @@
+package com.example.chocolate.data
+
+import com.apollographql.apollo.ApolloClient
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class ApolloChocolateRepositoryTest {
+  private lateinit var server: MockWebServer
+  private lateinit var client: ApolloClient
+  private lateinit var repository: ApolloChocolateRepository
+
+  @Before
+  fun setUp() {
+    server = MockWebServer().apply { start() }
+    client = ApolloClient.Builder().serverUrl(server.url("/graphql").toString()).build()
+    repository = ApolloChocolateRepository(client)
+  }
+
+  @After
+  fun tearDown() {
+    client.close()
+    server.close()
+  }
+
+  @Test
+  fun sendsGeneratedQueryAndMapsResponse() = runTest {
+    server.enqueue(MockResponse(body = """
+      {"data":{"chocolates":[{"__typename":"Chocolate","id":"dark-70","name":"Dark",
+      "description":"Rich","cocoaPercentage":70,"priceInCents":450,"currency":"AUD"}]}}
+    """.trimIndent()))
+    assertEquals(listOf(Chocolate("dark-70", "Dark", "Rich", 70, 450, "AUD")), repository.getChocolates())
+    val request = server.takeRequest()
+    assertEquals("/graphql", request.url.encodedPath)
+    assertTrue(requireNotNull(request.body).utf8().contains("GetChocolates"))
+  }
+
+  @Test
+  fun reportsGraphqlErrorsEvenWhenPartialDataExists() = runTest {
+    server.enqueue(MockResponse(body = """
+      {"data":{"chocolates":[]},"errors":[{"message":"Catalogue unavailable"}]}
+    """.trimIndent()))
+    val error = expectCatalogError()
+    assertEquals("Catalogue unavailable", error.message)
+  }
+
+  @Test
+  fun reportsHttpFailure() = runTest {
+    server.enqueue(MockResponse(code = 503))
+    assertEquals("Unable to connect to the GraphQL BFF.", expectCatalogError().message)
+  }
+
+  @Test
+  fun reportsMissingData() = runTest {
+    server.enqueue(MockResponse(body = """{"data":null}"""))
+    assertEquals("The GraphQL BFF returned no data.", expectCatalogError().message)
+  }
+
+  private suspend fun expectCatalogError(): CatalogException {
+    try {
+      repository.getChocolates()
+      throw AssertionError("Expected a catalogue error")
+    } catch (exception: CatalogException) {
+      return exception
+    }
+  }
+}
