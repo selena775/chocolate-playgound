@@ -1,0 +1,10 @@
+query GetChocolateById($id: String!) {
+  chocolateById(id: $id) {
+    id
+    name
+    description
+    cocoaPercentage
+    priceInCents
+    currency
+  }
+}

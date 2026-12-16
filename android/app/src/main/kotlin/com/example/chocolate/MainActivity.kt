@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.createSavedStateHandle
 import com.example.chocolate.ui.main.MainScreen
 import com.example.chocolate.ui.main.MainScreenViewModel
 import com.example.chocolate.ui.theme.ChocolatePlaygroundTheme
@@ -22,7 +23,7 @@ class MainActivity : ComponentActivity() {
       ChocolatePlaygroundTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           val viewModel = viewModel {
-            MainScreenViewModel((application as ChocolateApplication).repository)
+            MainScreenViewModel((application as ChocolateApplication).repository, createSavedStateHandle())
           }
           MainScreen(viewModel)
         }

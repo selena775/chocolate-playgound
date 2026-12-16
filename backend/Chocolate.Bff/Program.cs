@@ -22,6 +22,7 @@ public class Program
         builder.Services.AddProblemDetails();
         builder.AddGraphQL()
             .AddQueryType<Query>()
+            .AddTypeExtension<QueryId>()
             .ModifyRequestOptions(options => options.IncludeExceptionDetails = builder.Environment.IsDevelopment());
 
         var app = builder.Build();

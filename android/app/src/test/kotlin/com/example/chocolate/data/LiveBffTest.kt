@@ -13,7 +13,8 @@ class LiveBffTest {
     assumeTrue("Set PLAYGROUND_GRAPHQL_URL to enable the live backend test.", url != null)
     val client = ApolloClient.Builder().serverUrl(requireNotNull(url)).build()
     try {
-      val chocolates = ApolloChocolateRepository(client).getChocolates()
+      val repository = ApolloChocolateRepository(client)
+      val chocolates = repository.getChocolates()
       assertEquals(3, chocolates.size)
       assertEquals(Chocolate(
         "dark-70",
@@ -23,6 +24,8 @@ class LiveBffTest {
         450,
         "AUD",
       ), chocolates.first())
+      assertEquals(chocolates.first(), repository.getChocolateById(chocolates.first().id))
+      assertEquals(null, repository.getChocolateById("missing"))
     } finally {
       client.close()
     }

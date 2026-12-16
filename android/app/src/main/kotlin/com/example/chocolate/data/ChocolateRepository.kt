@@ -1,6 +1,7 @@
 package com.example.chocolate.data
 
 import com.apollographql.apollo.ApolloClient
+import com.example.chocolate.graphql.GetChocolateByIdQuery
 import com.example.chocolate.graphql.GetChocolatesQuery
 import java.io.IOException
 
@@ -13,8 +14,9 @@ data class Chocolate(
   val currency: String,
 )
 
-fun interface ChocolateRepository {
+interface ChocolateRepository {
   suspend fun getChocolates(): List<Chocolate>
+  suspend fun getChocolateById(id: String): Chocolate?
 }
 
 class CatalogException(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -29,6 +31,19 @@ class ApolloChocolateRepository(private val apolloClient: ApolloClient) : Chocol
     }
     val data = response.data ?: throw CatalogException("The GraphQL BFF returned no data.")
     return data.chocolates.map {
+      Chocolate(it.id, it.name, it.description, it.cocoaPercentage, it.priceInCents, it.currency)
+    }
+  }
+
+  override suspend fun getChocolateById(id: String): Chocolate? {
+    val response = apolloClient.query(GetChocolateByIdQuery(id)).execute()
+    response.exception?.let { throw CatalogException("Unable to connect to the GraphQL BFF.", it) }
+    val errors = response.errors
+    if (!errors.isNullOrEmpty()) {
+      throw CatalogException(errors.joinToString("; ") { it.message })
+    }
+    val data = response.data ?: throw CatalogException("The GraphQL BFF returned no data.")
+    return data.chocolateById?.let {
       Chocolate(it.id, it.name, it.description, it.cocoaPercentage, it.priceInCents, it.currency)
     }
   }

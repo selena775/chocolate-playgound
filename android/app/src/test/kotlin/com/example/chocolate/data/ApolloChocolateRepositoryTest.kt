@@ -41,6 +41,37 @@ class ApolloChocolateRepositoryTest {
   }
 
   @Test
+  fun sendsIdQueryAndMapsSingleChocolate() = runTest {
+    server.enqueue(MockResponse(body = """
+      {"data":{"chocolateById":{"__typename":"Chocolate","id":"dark-70","name":"Dark",
+      "description":"Rich","cocoaPercentage":70,"priceInCents":450,"currency":"AUD"}}}
+    """.trimIndent()))
+    assertEquals(Chocolate("dark-70", "Dark", "Rich", 70, 450, "AUD"), repository.getChocolateById("dark-70"))
+    val body = requireNotNull(server.takeRequest().body).utf8()
+    assertTrue(body.contains("GetChocolateById"))
+    assertTrue(body.contains("\"id\":\"dark-70\""))
+  }
+
+  @Test
+  fun returnsNullForMissingChocolate() = runTest {
+    server.enqueue(MockResponse(body = """{"data":{"chocolateById":null}}"""))
+    assertEquals(null, repository.getChocolateById("missing"))
+  }
+
+  @Test
+  fun reportsDetailGraphqlErrors() = runTest {
+    server.enqueue(MockResponse(body = """
+      {"data":{"chocolateById":null},"errors":[{"message":"Catalogue unavailable"}]}
+    """.trimIndent()))
+    try {
+      repository.getChocolateById("dark-70")
+      throw AssertionError("Expected a catalogue error")
+    } catch (exception: CatalogException) {
+      assertEquals("Catalogue unavailable", exception.message)
+    }
+  }
+
+  @Test
   fun reportsGraphqlErrorsEvenWhenPartialDataExists() = runTest {
     server.enqueue(MockResponse(body = """
       {"data":{"chocolates":[]},"errors":[{"message":"Catalogue unavailable"}]}

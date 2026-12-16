@@ -4,6 +4,7 @@ schema {
 
 type Query {
   chocolates: [Chocolate!]! @cost(weight: "10")
+  chocolateById(id: String!): Chocolate @cost(weight: "10")
 }
 
 type Chocolate {

@@ -1,5 +1,7 @@
 package com.example.chocolate.ui.main
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -17,6 +21,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -31,13 +36,24 @@ import java.util.Currency
 @Composable
 fun MainScreen(viewModel: MainScreenViewModel) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
-  MainScreen(state, viewModel::refresh)
+  val selectedId by viewModel.selectedChocolateId.collectAsStateWithLifecycle()
+  val detailState by viewModel.detailState.collectAsStateWithLifecycle()
+  val stateHolder = rememberSaveableStateHolder()
+  if (selectedId == null) {
+    stateHolder.SaveableStateProvider("catalogue") {
+      MainScreen(state, viewModel::refresh, viewModel::selectChocolate)
+    }
+  } else {
+    BackHandler(onBack = viewModel::closeDetail)
+    ChocolateDetailScreen(detailState, viewModel::closeDetail, viewModel::retryDetail)
+  }
 }
 
 @Composable
 internal fun MainScreen(
   state: MainScreenUiState,
   onRefresh: () -> Unit,
+  onChocolateClick: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   Scaffold(modifier = modifier) { padding ->
@@ -69,7 +85,9 @@ internal fun MainScreen(
             contentPadding = PaddingValues(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
           ) {
-            items(state.chocolates, key = { it.id }) { ChocolateCard(it) }
+            items(state.chocolates, key = { it.id }) { chocolate ->
+              ChocolateCard(chocolate, onClick = { onChocolateClick(chocolate.id) })
+            }
           }
         }
       }
@@ -78,16 +96,54 @@ internal fun MainScreen(
 }
 
 @Composable
-private fun ChocolateCard(chocolate: Chocolate) {
-  Card(modifier = Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Text(chocolate.name, style = MaterialTheme.typography.titleLarge)
-      Text(chocolate.description)
-      Text(stringResource(R.string.cocoa_percentage, chocolate.cocoaPercentage))
-      val price = NumberFormat.getCurrencyInstance().apply {
-        currency = Currency.getInstance(chocolate.currency)
-      }.format(BigDecimal.valueOf(chocolate.priceInCents.toLong(), 2))
-      Text(price, style = MaterialTheme.typography.titleMedium)
+private fun ChocolateCard(chocolate: Chocolate, onClick: () -> Unit) {
+  Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+    ChocolateContent(chocolate, Modifier.padding(16.dp))
+  }
+}
+
+@Composable
+internal fun ChocolateDetailScreen(
+  state: ChocolateDetailUiState,
+  onBack: () -> Unit,
+  onRetry: () -> Unit,
+) {
+  Scaffold { padding ->
+    Column(
+      modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+      Button(onClick = onBack) { Text(stringResource(R.string.back)) }
+      when (state) {
+        ChocolateDetailUiState.Loading -> Box(
+          modifier = Modifier.fillMaxWidth().weight(1f),
+          contentAlignment = Alignment.Center,
+        ) { CircularProgressIndicator() }
+        ChocolateDetailUiState.NotFound -> Text(stringResource(R.string.chocolate_not_found))
+        is ChocolateDetailUiState.Error -> {
+          Text(state.message, color = MaterialTheme.colorScheme.error)
+          Text(stringResource(R.string.connection_hint))
+          Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+        }
+        is ChocolateDetailUiState.Success -> Column(
+          modifier = Modifier.verticalScroll(rememberScrollState()),
+        ) {
+          ChocolateContent(state.chocolate)
+        }
+      }
     }
+  }
+}
+
+@Composable
+private fun ChocolateContent(chocolate: Chocolate, modifier: Modifier = Modifier) {
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(chocolate.name, style = MaterialTheme.typography.titleLarge)
+    Text(chocolate.description)
+    Text(stringResource(R.string.cocoa_percentage, chocolate.cocoaPercentage))
+    val price = NumberFormat.getCurrencyInstance().apply {
+      currency = Currency.getInstance(chocolate.currency)
+    }.format(BigDecimal.valueOf(chocolate.priceInCents.toLong(), 2))
+    Text(price, style = MaterialTheme.typography.titleMedium)
   }
 }

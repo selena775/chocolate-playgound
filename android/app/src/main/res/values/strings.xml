@@ -3,6 +3,8 @@
     <string name="architecture_label">Apollo Kotlin / GraphQL BFF / .NET catalogue</string>
     <string name="retry">Retry</string>
     <string name="refresh">Refresh</string>
+    <string name="back">Back</string>
+    <string name="chocolate_not_found">Chocolate not found.</string>
     <string name="empty_catalog">No chocolates available.</string>
     <string name="connection_hint">Make sure both local servers are running and the device can reach the BFF.</string>
     <string name="cocoa_percentage">%1$d%% cocoa</string>

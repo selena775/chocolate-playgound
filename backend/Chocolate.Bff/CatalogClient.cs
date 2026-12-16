@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 
 namespace Chocolate.Bff;
@@ -29,6 +30,38 @@ public sealed class CatalogClient(HttpClient httpClient, ILogger<CatalogClient> 
             || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
             logger.LogError(exception, "Failed to fetch chocolates from the catalogue API.");
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage("The chocolate catalogue is unavailable. Please try again.")
+                .SetCode("CATALOG_UNAVAILABLE")
+                .Build());
+        }
+    }
+
+    internal async Task<Chocolate?> GetChocolateByIdAsync(string id, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(id) || id is "." or "..")
+        {
+            return null;
+        }
+
+        try
+        {
+            using var response = await httpClient.GetAsync(
+                $"/api/chocolates/{Uri.EscapeDataString(id)}", cancellationToken);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                return null;
+            }
+
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<Chocolate>(cancellationToken: cancellationToken)
+                ?? throw new JsonException("The catalogue response was null.");
+        }
+        catch (Exception exception) when (
+            exception is HttpRequestException or JsonException
+            || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError(exception, "Failed to fetch chocolate by ID {Id} from the catalogue API.", id);
             throw new GraphQLException(ErrorBuilder.New()
                 .SetMessage("The chocolate catalogue is unavailable. Please try again.")
                 .SetCode("CATALOG_UNAVAILABLE")

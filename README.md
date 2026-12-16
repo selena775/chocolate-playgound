@@ -74,7 +74,10 @@ Launch profiles are not used by these commands.
 ## Run Android
 
 Open **`android/`** in Android Studio, sync Gradle, and run `app` on an emulator.
-The screen loads chocolates through the BFF and offers Refresh and Retry.
+The screen loads chocolates through the BFF and offers Refresh and Retry. Tap a chocolate
+to load its details with the `chocolateById` query; use Back to return to the catalogue.
+The query returns a nullable chocolate: an unknown ID produces `null`, while upstream
+failures produce a GraphQL error.
 
 ```bash
 cd android
