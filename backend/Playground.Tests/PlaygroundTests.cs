@@ -11,6 +11,12 @@ namespace Playground.Tests;
 
 public sealed class PlaygroundTests
 {
+    private const string CreateMutation = """
+        mutation CreateChocolate($input: CreateChocolateInput!) {
+          createChocolate(input: $input) { id name description cocoaPercentage priceInCents currency }
+        }
+        """;
+
     [Fact]
     public async Task CatalogReturnsSeedDataAndNotFoundForUnknownId()
     {
@@ -41,6 +47,7 @@ public sealed class PlaygroundTests
                 query GetChocolates {
                   chocolates { id name description cocoaPercentage priceInCents currency }
                 }
+
                 """
         });
         response.EnsureSuccessStatusCode();
@@ -51,6 +58,111 @@ public sealed class PlaygroundTests
         Assert.Equal("dark-70", chocolates[0].GetProperty("id").GetString());
         Assert.Equal(450, chocolates[0].GetProperty("priceInCents").GetInt32());
         Assert.Equal("AUD", chocolates[0].GetProperty("currency").GetString());
+    }
+
+    [Fact]
+    public async Task MutationCreatesChocolateVisibleInBothQueries()
+    {
+        await using var catalog = new WebApplicationFactory<Catalog.Api.Program>();
+        using var catalogClient = catalog.CreateClient();
+        await using var bff = CreateBff(catalogClient);
+        using var client = bff.CreateClient();
+        using var response = await client.PostAsJsonAsync("/graphql", new
+        {
+            query = CreateMutation,
+            variables = new { input = new { name = "  Hazelnut  ", description = "  Crunchy  ", cocoaPercentage = 50, priceInCents = 600, currency = "AUD" } }
+        });
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.False(json.RootElement.TryGetProperty("errors", out _), json.RootElement.ToString());
+        var created = json.RootElement.GetProperty("data").GetProperty("createChocolate");
+        var id = created.GetProperty("id").GetString();
+        Assert.False(string.IsNullOrEmpty(id));
+        Assert.Equal("Hazelnut", created.GetProperty("name").GetString());
+        Assert.Equal("Crunchy", created.GetProperty("description").GetString());
+        Assert.Equal(50, created.GetProperty("cocoaPercentage").GetInt32());
+        Assert.Equal(600, created.GetProperty("priceInCents").GetInt32());
+        Assert.Equal("AUD", created.GetProperty("currency").GetString());
+
+        using var queryResponse = await client.PostAsJsonAsync("/graphql", new
+        {
+            query = """query Find($id: String!) { chocolateById(id: $id) { id name } chocolates { id } }""",
+            variables = new { id }
+        });
+        queryResponse.EnsureSuccessStatusCode();
+        using var queryJson = JsonDocument.Parse(await queryResponse.Content.ReadAsStringAsync());
+        Assert.False(queryJson.RootElement.TryGetProperty("errors", out _), queryJson.RootElement.ToString());
+        var data = queryJson.RootElement.GetProperty("data");
+        Assert.Equal(id, data.GetProperty("chocolateById").GetProperty("id").GetString());
+        Assert.Contains(data.GetProperty("chocolates").EnumerateArray(), item => item.GetProperty("id").GetString() == id);
+    }
+
+    [Theory]
+    [InlineData("", "Description", 70, 450, "AUD")]
+    [InlineData("Name", " ", 70, 450, "AUD")]
+    [InlineData("Name", "Description", -1, 450, "AUD")]
+    [InlineData("Name", "Description", 101, 450, "AUD")]
+    [InlineData("Name", "Description", 70, -1, "AUD")]
+    [InlineData("Name", "Description", 70, 450, "ZZZ")]
+    [InlineData("Name", "Description", 70, 450, "aud")]
+    public async Task MutationRejectsInvalidInput(string name, string description, int cocoaPercentage, int priceInCents, string currency)
+    {
+        await using var catalog = new WebApplicationFactory<Catalog.Api.Program>();
+        using var catalogClient = catalog.CreateClient();
+        await using var bff = CreateBff(catalogClient);
+        using var client = bff.CreateClient();
+        using var response = await client.PostAsJsonAsync("/graphql", new
+        {
+            query = CreateMutation,
+            variables = new { input = new { name, description, cocoaPercentage, priceInCents, currency } }
+        });
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("BAD_USER_INPUT", json.RootElement.GetProperty("errors")[0].GetProperty("extensions").GetProperty("code").GetString());
+        var chocolates = await catalogClient.GetFromJsonAsync<Catalog.Api.Chocolate[]>("/api/chocolates");
+        Assert.Equal(3, Assert.IsType<Catalog.Api.Chocolate[]>(chocolates).Length);
+    }
+
+    [Fact]
+    public async Task CatalogRejectsInvalidDirectRequests()
+    {
+        await using var catalog = new WebApplicationFactory<Catalog.Api.Program>();
+        using var client = catalog.CreateClient();
+        using var response = await client.PostAsJsonAsync("/api/chocolates", new
+        {
+            name = "", description = "Description", cocoaPercentage = 70, priceInCents = 450, currency = "AUD"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("down")]
+    [InlineData("timeout")]
+    [InlineData("invalid-json")]
+    [InlineData("null")]
+    [InlineData("http-error")]
+    public async Task MutationReportsUpstreamFailures(string failure)
+    {
+        using var upstream = new HttpClient(new FailingHandler(failure)) { BaseAddress = new Uri("http://catalog.test") };
+        await using var bff = CreateBff(upstream);
+        using var client = bff.CreateClient();
+        using var response = await client.PostAsJsonAsync("/graphql", new
+        {
+            query = CreateMutation,
+            variables = new { input = new { name = "Dark", description = "Rich", cocoaPercentage = 70, priceInCents = 450, currency = "AUD" } }
+        });
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("CATALOG_UNAVAILABLE", json.RootElement.GetProperty("errors")[0].GetProperty("extensions").GetProperty("code").GetString());
+        Assert.DoesNotContain("private upstream details", json.RootElement.ToString());
+    }
+
+    [Fact]
+    public async Task CatalogHandlesConcurrentCreates()
+    {
+        var catalog = new Catalog.Api.ChocolateCatalog();
+        var input = new Catalog.Api.CreateChocolateInput("Dark", "Rich", 70, 450, "AUD");
+        var created = await Task.WhenAll(Enumerable.Range(0, 100).Select(_ => Task.Run(() => catalog.Add(input))));
+        Assert.Equal(100, created.Select(chocolate => chocolate.Id).Distinct().Count());
+        Assert.Equal(103, catalog.GetAll().Count);
     }
 
     [Theory]

@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.example.chocolate.data.Chocolate
 import com.example.chocolate.data.ChocolateRepository
+import com.example.chocolate.data.NewChocolate
 import java.io.IOException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,8 +21,12 @@ class MainScreenViewModel(
   private val mutableDetailState = MutableStateFlow<ChocolateDetailUiState>(ChocolateDetailUiState.Loading)
   val detailState = mutableDetailState.asStateFlow()
   val selectedChocolateId = savedStateHandle.getStateFlow<String?>("selectedChocolateId", null)
+  val isAddingChocolate = savedStateHandle.getStateFlow("isAddingChocolate", false)
+  private val mutableCreateState = MutableStateFlow<CreateChocolateUiState>(CreateChocolateUiState.Idle)
+  val createState = mutableCreateState.asStateFlow()
   private var loadJob: Job? = null
   private var detailJob: Job? = null
+  private var createJob: Job? = null
 
   init {
     refresh()
@@ -54,6 +59,36 @@ class MainScreenViewModel(
     savedStateHandle["selectedChocolateId"] = null
   }
 
+  fun openAddChocolate() {
+    mutableCreateState.value = CreateChocolateUiState.Idle
+    savedStateHandle["isAddingChocolate"] = true
+  }
+
+  fun closeAddChocolate() {
+    if (createJob?.isActive == true) return
+    savedStateHandle["isAddingChocolate"] = false
+    mutableCreateState.value = CreateChocolateUiState.Idle
+  }
+
+  fun createChocolate(chocolate: NewChocolate) {
+    if (createJob?.isActive == true) return
+    mutableCreateState.value = CreateChocolateUiState.Saving
+    createJob = viewModelScope.launch {
+      try {
+        repository.createChocolate(chocolate)
+        savedStateHandle["isAddingChocolate"] = false
+        mutableCreateState.value = CreateChocolateUiState.Idle
+        loadJob?.cancel()
+        loadJob = null
+        refresh()
+      } catch (exception: IOException) {
+        mutableCreateState.value = CreateChocolateUiState.Error(
+          exception.message ?: "Unable to add the chocolate."
+        )
+      }
+    }
+  }
+
   private fun loadDetail(id: String) {
     detailJob?.cancel()
     mutableDetailState.value = ChocolateDetailUiState.Loading
@@ -79,4 +114,10 @@ sealed interface ChocolateDetailUiState {
   data object NotFound : ChocolateDetailUiState
   data class Error(val message: String) : ChocolateDetailUiState
   data class Success(val chocolate: Chocolate) : ChocolateDetailUiState
+}
+
+sealed interface CreateChocolateUiState {
+  data object Idle : CreateChocolateUiState
+  data object Saving : CreateChocolateUiState
+  data class Error(val message: String) : CreateChocolateUiState
 }

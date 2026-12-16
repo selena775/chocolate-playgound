@@ -8,4 +8,14 @@
     <string name="empty_catalog">No chocolates available.</string>
     <string name="connection_hint">Make sure both local servers are running and the device can reach the BFF.</string>
     <string name="cocoa_percentage">%1$d%% cocoa</string>
+    <string name="add_chocolate">Add chocolate</string>
+    <string name="chocolate_name">Name</string>
+    <string name="chocolate_description">Description</string>
+    <string name="cocoa_input">Cocoa percentage (0–100)</string>
+    <string name="price_input">Price in cents</string>
+    <string name="currency_input">Currency code (e.g. AUD)</string>
+    <string name="save">Save</string>
+    <string name="saving">Saving…</string>
+    <string name="invalid_chocolate_input">Enter a name and description, cocoa from 0 to 100, a non-negative price in cents, and a three-letter uppercase currency code.</string>
+    <string name="create_error_hint">If the connection failed, the chocolate may have been saved. Go back and refresh the catalogue before trying again.</string>
 </resources>

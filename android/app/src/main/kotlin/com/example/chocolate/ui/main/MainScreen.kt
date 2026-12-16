@@ -38,10 +38,15 @@ fun MainScreen(viewModel: MainScreenViewModel) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val selectedId by viewModel.selectedChocolateId.collectAsStateWithLifecycle()
   val detailState by viewModel.detailState.collectAsStateWithLifecycle()
+  val isAdding by viewModel.isAddingChocolate.collectAsStateWithLifecycle()
+  val createState by viewModel.createState.collectAsStateWithLifecycle()
   val stateHolder = rememberSaveableStateHolder()
-  if (selectedId == null) {
+  if (isAdding) {
+    BackHandler { viewModel.closeAddChocolate() }
+    AddChocolateScreen(createState, viewModel::closeAddChocolate, viewModel::createChocolate)
+  } else if (selectedId == null) {
     stateHolder.SaveableStateProvider("catalogue") {
-      MainScreen(state, viewModel::refresh, viewModel::selectChocolate)
+      MainScreen(state, viewModel::refresh, viewModel::selectChocolate, viewModel::openAddChocolate)
     }
   } else {
     BackHandler(onBack = viewModel::closeDetail)
@@ -54,6 +59,7 @@ internal fun MainScreen(
   state: MainScreenUiState,
   onRefresh: () -> Unit,
   onChocolateClick: (String) -> Unit,
+  onAddChocolate: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   Scaffold(modifier = modifier) { padding ->
@@ -63,6 +69,7 @@ internal fun MainScreen(
     ) {
       Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
       Text(stringResource(R.string.architecture_label), style = MaterialTheme.typography.bodySmall)
+      Button(onClick = onAddChocolate) { Text(stringResource(R.string.add_chocolate)) }
       when (state) {
         MainScreenUiState.Loading -> Box(
           modifier = Modifier.fillMaxWidth().weight(1f),

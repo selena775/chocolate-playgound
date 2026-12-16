@@ -4,7 +4,10 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import com.example.chocolate.data.Chocolate
+import com.example.chocolate.data.NewChocolate
 import com.example.chocolate.ui.theme.ChocolatePlaygroundTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -23,6 +26,7 @@ class MainScreenTest {
           MainScreenUiState.Success(listOf(Chocolate("1", "Dark", "Rich", 70, 450, "AUD"))),
           onRefresh = { refreshed = true },
           onChocolateClick = { selectedId = it },
+          onAddChocolate = {},
         )
       }
     }
@@ -39,12 +43,32 @@ class MainScreenTest {
     var retried = false
     composeTestRule.setContent {
       ChocolatePlaygroundTheme {
-        MainScreen(MainScreenUiState.Error("Offline"), onRefresh = { retried = true }, onChocolateClick = {})
+        MainScreen(MainScreenUiState.Error("Offline"), onRefresh = { retried = true }, onChocolateClick = {}, onAddChocolate = {})
       }
     }
     composeTestRule.onNodeWithText("Offline").assertExists()
     composeTestRule.onNodeWithText("Retry").performClick()
     assertTrue(retried)
+  }
+
+  @Test
+  fun addFormValidatesAndSubmitsChocolate() {
+    var submitted: NewChocolate? = null
+    composeTestRule.setContent {
+      ChocolatePlaygroundTheme {
+        AddChocolateScreen(CreateChocolateUiState.Idle, onBack = {}, onSave = { submitted = it })
+      }
+    }
+    composeTestRule.onNodeWithText("Save").performScrollTo().performClick()
+    composeTestRule.onNodeWithText(
+      "Enter a name and description, cocoa from 0 to 100, a non-negative price in cents, and a three-letter uppercase currency code."
+    ).assertExists()
+    composeTestRule.onNodeWithText("Name").performScrollTo().performTextInput("Dark")
+    composeTestRule.onNodeWithText("Description").performScrollTo().performTextInput("Rich")
+    composeTestRule.onNodeWithText("Cocoa percentage (0–100)").performScrollTo().performTextInput("70")
+    composeTestRule.onNodeWithText("Price in cents").performScrollTo().performTextInput("450")
+    composeTestRule.onNodeWithText("Save").performScrollTo().performClick()
+    assertTrue(submitted == NewChocolate("Dark", "Rich", 70, 450, "AUD"))
   }
 
   @Test

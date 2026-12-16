@@ -92,6 +92,34 @@ class ApolloChocolateRepositoryTest {
     assertEquals("The GraphQL BFF returned no data.", expectCatalogError().message)
   }
 
+  @Test
+  fun sendsCreateMutationAndMapsResponse() = runTest {
+    server.enqueue(MockResponse(body = """
+      {"data":{"createChocolate":{"__typename":"Chocolate","id":"new","name":"Dark",
+      "description":"Rich","cocoaPercentage":70,"priceInCents":450,"currency":"AUD"}}}
+    """.trimIndent()))
+    val input = NewChocolate("Dark", "Rich", 70, 450, "AUD")
+    assertEquals(Chocolate("new", "Dark", "Rich", 70, 450, "AUD"), repository.createChocolate(input))
+    val request = server.takeRequest()
+    assertEquals("POST", request.method)
+    val body = requireNotNull(request.body).utf8()
+    assertTrue(body.contains("CreateChocolate"))
+    assertTrue(body.contains("\"name\":\"Dark\""))
+    assertTrue(body.contains("\"cocoaPercentage\":70"))
+    assertTrue(body.contains("\"priceInCents\":450"))
+  }
+
+  @Test
+  fun reportsCreateMutationErrors() = runTest {
+    server.enqueue(MockResponse(body = """{"data":null,"errors":[{"message":"Invalid input"}]}"""))
+    try {
+      repository.createChocolate(NewChocolate("Dark", "Rich", 70, 450, "AUD"))
+      throw AssertionError("Expected a catalogue error")
+    } catch (exception: CatalogException) {
+      assertEquals("Invalid input", exception.message)
+    }
+  }
+
   private suspend fun expectCatalogError(): CatalogException {
     try {
       repository.getChocolates()

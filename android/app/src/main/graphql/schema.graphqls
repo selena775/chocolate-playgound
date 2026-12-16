@@ -1,5 +1,6 @@
 schema {
   query: Query
+  mutation: Mutation
 }
 
 type Query {
@@ -7,8 +8,20 @@ type Query {
   chocolateById(id: String!): Chocolate @cost(weight: "10")
 }
 
+type Mutation {
+  createChocolate(input: CreateChocolateInput!): Chocolate! @cost(weight: "10")
+}
+
 type Chocolate {
   id: ID!
+  name: String!
+  description: String!
+  cocoaPercentage: Int!
+  priceInCents: Int!
+  currency: String!
+}
+
+input CreateChocolateInput {
   name: String!
   description: String!
   cocoaPercentage: Int!

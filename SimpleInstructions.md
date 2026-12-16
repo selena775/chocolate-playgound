@@ -13,6 +13,30 @@ Keep this terminal open while using the app. Press Ctrl+C to stop the servers.
 - Catalogue API JSON: <http://localhost:5001/api/chocolates>
 - GraphQL BFF IDE: <http://localhost:5000/graphql>
 
+### Add a chocolate
+
+Open the GraphQL BFF IDE and run:
+
+```graphql
+mutation {
+  createChocolate(input: {
+    name: "Hazelnut chocolate"
+    description: "Chocolate with roasted hazelnuts."
+    cocoaPercentage: 50
+    priceInCents: 600
+    currency: "AUD"
+  }) {
+    id
+    name
+  }
+}
+```
+
+The server generates the ID. Press **Refresh** in the app to see the new
+chocolate. Changes are in memory and are lost when the catalogue server restarts.
+Alternatively, press **Add chocolate** in the app, complete the form, and press
+**Save**. The app reloads the catalogue after saving.
+
 ## Run on an Android emulator
 
 ### Emulator without Proxyman proxy settings

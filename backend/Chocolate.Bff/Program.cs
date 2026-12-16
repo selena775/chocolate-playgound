@@ -22,6 +22,7 @@ public class Program
         builder.Services.AddProblemDetails();
         builder.AddGraphQL()
             .AddQueryType<Query>()
+            .AddMutationType<AddChocolateMutation>()
             .AddTypeExtension<QueryId>()
             .ModifyRequestOptions(options => options.IncludeExceptionDetails = builder.Environment.IsDevelopment());
 

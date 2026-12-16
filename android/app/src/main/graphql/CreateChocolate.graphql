@@ -1,0 +1,10 @@
+mutation CreateChocolate($input: CreateChocolateInput!) {
+  createChocolate(input: $input) {
+    id
+    name
+    description
+    cocoaPercentage
+    priceInCents
+    currency
+  }
+}

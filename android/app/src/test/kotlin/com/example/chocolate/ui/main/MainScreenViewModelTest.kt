@@ -3,6 +3,7 @@ package com.example.chocolate.ui.main
 import androidx.lifecycle.SavedStateHandle
 import com.example.chocolate.data.Chocolate
 import com.example.chocolate.data.ChocolateRepository
+import com.example.chocolate.data.NewChocolate
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -122,11 +123,62 @@ class MainScreenViewModelTest {
     assertEquals(ChocolateDetailUiState.Success(chocolate), viewModel.detailState.value)
   }
 
+  @Test
+  fun successfulCreateRefreshesCatalogueAndPreventsDuplicateSubmissions() = runTest(dispatcher) {
+    val input = NewChocolate("Dark", "Rich", 70, 450, "AUD")
+    val chocolate = Chocolate("new", "Dark", "Rich", 70, 450, "AUD")
+    var creates = 0
+    var listCalls = 0
+    val viewModel = MainScreenViewModel(repository(
+      create = {
+        assertEquals(input, it)
+        creates++
+        chocolate
+      },
+      list = {
+        listCalls++
+        if (creates > 0) listOf(chocolate) else emptyList()
+      },
+    ))
+    advanceUntilIdle()
+    viewModel.openAddChocolate()
+    viewModel.createChocolate(input)
+    viewModel.createChocolate(input)
+    viewModel.closeAddChocolate()
+    assertEquals(true, viewModel.isAddingChocolate.value)
+    assertSame(CreateChocolateUiState.Saving, viewModel.createState.value)
+    advanceUntilIdle()
+    assertEquals(1, creates)
+    assertEquals(2, listCalls)
+    assertEquals(false, viewModel.isAddingChocolate.value)
+    assertEquals(MainScreenUiState.Success(listOf(chocolate)), viewModel.uiState.value)
+  }
+
+  @Test
+  fun failedCreateKeepsFormOpenAndReportsError() = runTest(dispatcher) {
+    val viewModel = MainScreenViewModel(repository(create = { throw IOException("Offline") }))
+    viewModel.openAddChocolate()
+    viewModel.createChocolate(NewChocolate("Dark", "Rich", 70, 450, "AUD"))
+    advanceUntilIdle()
+    assertEquals(true, viewModel.isAddingChocolate.value)
+    assertEquals(CreateChocolateUiState.Error("Offline"), viewModel.createState.value)
+    viewModel.closeAddChocolate()
+    assertEquals(false, viewModel.isAddingChocolate.value)
+  }
+
+  @Test
+  fun restoresAddScreen() = runTest(dispatcher) {
+    val viewModel = MainScreenViewModel(repository(), SavedStateHandle(mapOf("isAddingChocolate" to true)))
+    assertEquals(true, viewModel.isAddingChocolate.value)
+  }
+
   private fun repository(
     detail: suspend (String) -> Chocolate? = { null },
+    create: suspend (NewChocolate) -> Chocolate = { error("Unexpected create") },
     list: suspend () -> List<Chocolate> = { emptyList() },
   ): ChocolateRepository = object : ChocolateRepository {
     override suspend fun getChocolates(): List<Chocolate> = list()
     override suspend fun getChocolateById(id: String): Chocolate? = detail(id)
+    override suspend fun createChocolate(chocolate: NewChocolate): Chocolate = create(chocolate)
   }
 }
