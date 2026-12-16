@@ -20,14 +20,17 @@ public class Program
         });
         builder.Services.AddHealthChecks();
         builder.Services.AddProblemDetails();
+        builder.Services.AddSingleton<CatalogUpdates>();
         builder.AddGraphQL()
             .AddQueryType<Query>()
             .AddMutationType<AddChocolateMutation>()
+            .AddSubscriptionType<ChocolateSubscription>()
             .AddTypeExtension<QueryId>()
             .ModifyRequestOptions(options => options.IncludeExceptionDetails = builder.Environment.IsDevelopment());
 
         var app = builder.Build();
         app.UseExceptionHandler();
+        app.UseWebSockets();
         app.MapHealthChecks("/health");
         app.MapGraphQL("/graphql");
         app.Run();

@@ -34,13 +34,16 @@ class MainScreenViewModel(
   }
 
   fun refresh() {
-    if (loadJob?.isActive == true) return
+    loadJob?.cancel()
+    mutableUiState.value = MainScreenUiState.Loading
     loadJob = viewModelScope.launch {
-      mutableUiState.value = MainScreenUiState.Loading
-      mutableUiState.value = try {
-        MainScreenUiState.Success(repository.getChocolates())
+      try {
+        repository.observeChocolates().collect {
+          mutableUiState.value = MainScreenUiState.Success(it)
+        }
+        mutableUiState.value = MainScreenUiState.Error("The catalogue subscription ended. Please retry.")
       } catch (exception: IOException) {
-        MainScreenUiState.Error(exception.message ?: "Unable to load the chocolate catalogue.")
+        mutableUiState.value = MainScreenUiState.Error(exception.message ?: "Unable to load the chocolate catalogue.")
       }
     }
   }
@@ -78,9 +81,6 @@ class MainScreenViewModel(
         repository.createChocolate(chocolate)
         savedStateHandle["isAddingChocolate"] = false
         mutableCreateState.value = CreateChocolateUiState.Idle
-        loadJob?.cancel()
-        loadJob = null
-        refresh()
       } catch (exception: IOException) {
         mutableCreateState.value = CreateChocolateUiState.Error(
           exception.message ?: "Unable to add the chocolate."

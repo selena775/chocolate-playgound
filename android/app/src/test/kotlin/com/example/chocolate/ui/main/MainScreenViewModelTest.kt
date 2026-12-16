@@ -6,6 +6,7 @@ import com.example.chocolate.data.ChocolateRepository
 import com.example.chocolate.data.NewChocolate
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -14,6 +15,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -59,7 +63,7 @@ class MainScreenViewModelTest {
   }
 
   @Test
-  fun ignoresDuplicateRefreshWhileLoading() = runTest(dispatcher) {
+  fun refreshRestartsSubscription() = runTest(dispatcher) {
     var attempts = 0
     val viewModel = MainScreenViewModel(repository {
       attempts++
@@ -69,6 +73,9 @@ class MainScreenViewModelTest {
     viewModel.refresh()
     advanceUntilIdle()
     assertEquals(1, attempts)
+    viewModel.refresh()
+    advanceUntilIdle()
+    assertEquals(2, attempts)
   }
 
   @Test
@@ -124,17 +131,50 @@ class MainScreenViewModelTest {
   }
 
   @Test
-  fun successfulCreateRefreshesCatalogueAndPreventsDuplicateSubmissions() = runTest(dispatcher) {
+  fun subscriptionUpdatesCatalogueAndRetryReconnectsAfterFailure() = runTest(dispatcher) {
+    val first = Chocolate("1", "Dark", "Rich", 70, 450, "AUD")
+    val second = Chocolate("2", "Milk", "Smooth", 35, 350, "AUD")
+    val updates = MutableSharedFlow<List<Chocolate>>(replay = 1)
+    updates.emit(listOf(first))
+    var connections = 0
+    val viewModel = MainScreenViewModel(repository(observe = {
+      connections++
+      if (connections == 1) flow { throw IOException("Disconnected") } else updates
+    }))
+    advanceUntilIdle()
+    assertEquals(MainScreenUiState.Error("Disconnected"), viewModel.uiState.value)
+    viewModel.refresh()
+    advanceUntilIdle()
+    assertEquals(MainScreenUiState.Success(listOf(first)), viewModel.uiState.value)
+    updates.emit(listOf(first, second))
+    runCurrent()
+    assertEquals(MainScreenUiState.Success(listOf(first, second)), viewModel.uiState.value)
+    assertEquals(2, connections)
+  }
+
+  @Test
+  fun completedSubscriptionIsReportedAsAnError() = runTest(dispatcher) {
+    val viewModel = MainScreenViewModel(repository(observe = { flow { emit(emptyList()) } }))
+    advanceUntilIdle()
+    assertEquals(MainScreenUiState.Error("The catalogue subscription ended. Please retry."), viewModel.uiState.value)
+  }
+
+  @Test
+  fun successfulCreateReceivesCatalogueUpdateAndPreventsDuplicateSubmissions() = runTest(dispatcher) {
     val input = NewChocolate("Dark", "Rich", 70, 450, "AUD")
     val chocolate = Chocolate("new", "Dark", "Rich", 70, 450, "AUD")
     var creates = 0
     var listCalls = 0
+    val updates = MutableSharedFlow<List<Chocolate>>(replay = 1)
+    updates.emit(emptyList())
     val viewModel = MainScreenViewModel(repository(
       create = {
         assertEquals(input, it)
         creates++
+        updates.emit(listOf(chocolate))
         chocolate
       },
+      observe = { updates },
       list = {
         listCalls++
         if (creates > 0) listOf(chocolate) else emptyList()
@@ -149,7 +189,7 @@ class MainScreenViewModelTest {
     assertSame(CreateChocolateUiState.Saving, viewModel.createState.value)
     advanceUntilIdle()
     assertEquals(1, creates)
-    assertEquals(2, listCalls)
+    assertEquals(0, listCalls)
     assertEquals(false, viewModel.isAddingChocolate.value)
     assertEquals(MainScreenUiState.Success(listOf(chocolate)), viewModel.uiState.value)
   }
@@ -175,9 +215,14 @@ class MainScreenViewModelTest {
   private fun repository(
     detail: suspend (String) -> Chocolate? = { null },
     create: suspend (NewChocolate) -> Chocolate = { error("Unexpected create") },
+    observe: (() -> Flow<List<Chocolate>>)? = null,
     list: suspend () -> List<Chocolate> = { emptyList() },
   ): ChocolateRepository = object : ChocolateRepository {
     override suspend fun getChocolates(): List<Chocolate> = list()
+    override fun observeChocolates(): Flow<List<Chocolate>> = observe?.invoke() ?: flow {
+      emit(list())
+      awaitCancellation()
+    }
     override suspend fun getChocolateById(id: String): Chocolate? = detail(id)
     override suspend fun createChocolate(chocolate: NewChocolate): Chocolate = create(chocolate)
   }

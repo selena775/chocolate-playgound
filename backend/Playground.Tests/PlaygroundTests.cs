@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.WebSockets;
+using System.Text;
 using System.Text.Json;
 using Chocolate.Bff;
 using Microsoft.AspNetCore.Hosting;
@@ -16,6 +18,64 @@ public sealed class PlaygroundTests
           createChocolate(input: $input) { id name description cocoaPercentage priceInCents currency }
         }
         """;
+
+    [Fact]
+    public async Task SubscriptionReceivesInitialCatalogueAndGraphqlMutation()
+    {
+        await using var catalog = new WebApplicationFactory<Catalog.Api.Program>();
+        using var catalogClient = catalog.CreateClient();
+        await using var bff = CreateBff(catalogClient);
+        using var client = bff.CreateClient();
+        var socketClient = bff.Server.CreateWebSocketClient();
+        socketClient.ConfigureRequest = request => request.Headers["Sec-WebSocket-Protocol"] = "graphql-transport-ws";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var socket = await socketClient.ConnectAsync(new Uri("ws://localhost/graphql"), timeout.Token);
+
+        await Send(socket, """{"type":"connection_init"}""", timeout.Token);
+        using (var ack = await Receive(socket, timeout.Token))
+            Assert.Equal("connection_ack", ack.RootElement.GetProperty("type").GetString());
+        await Send(socket, """
+            {"id":"1","type":"subscribe","payload":{"query":"subscription { chocolatesChanged { id name } }"}}
+            """, timeout.Token);
+        using (var initial = await Receive(socket, timeout.Token))
+        {
+            Assert.Equal("next", initial.RootElement.GetProperty("type").GetString());
+            Assert.Equal(3, initial.RootElement.GetProperty("payload").GetProperty("data")
+                .GetProperty("chocolatesChanged").GetArrayLength());
+        }
+
+        using var mutation = await client.PostAsJsonAsync("/graphql", new
+        {
+            query = CreateMutation,
+            variables = new { input = new { name = "New", description = "Rich", cocoaPercentage = 70, priceInCents = 450, currency = "AUD" } }
+        }, timeout.Token);
+        mutation.EnsureSuccessStatusCode();
+        using var created = JsonDocument.Parse(await mutation.Content.ReadAsStringAsync(timeout.Token));
+        Assert.False(created.RootElement.TryGetProperty("errors", out _), created.RootElement.ToString());
+        var id = created.RootElement.GetProperty("data").GetProperty("createChocolate").GetProperty("id").GetString();
+        using var update = await Receive(socket, timeout.Token);
+        Assert.Equal("next", update.RootElement.GetProperty("type").GetString());
+        var chocolates = update.RootElement.GetProperty("payload").GetProperty("data").GetProperty("chocolatesChanged");
+        Assert.Equal(4, chocolates.GetArrayLength());
+        Assert.Contains(chocolates.EnumerateArray(), item => item.GetProperty("id").GetString() == id);
+    }
+
+    private static Task Send(WebSocket socket, string message, CancellationToken cancellationToken) =>
+        socket.SendAsync(Encoding.UTF8.GetBytes(message), WebSocketMessageType.Text, true, cancellationToken);
+
+    private static async Task<JsonDocument> Receive(WebSocket socket, CancellationToken cancellationToken)
+    {
+        using var stream = new MemoryStream();
+        var buffer = new byte[4096];
+        WebSocketReceiveResult result;
+        do
+        {
+            result = await socket.ReceiveAsync(buffer, cancellationToken);
+            Assert.Equal(WebSocketMessageType.Text, result.MessageType);
+            stream.Write(buffer, 0, result.Count);
+        } while (!result.EndOfMessage);
+        return JsonDocument.Parse(stream.ToArray());
+    }
 
     [Fact]
     public async Task CatalogReturnsSeedDataAndNotFoundForUnknownId()

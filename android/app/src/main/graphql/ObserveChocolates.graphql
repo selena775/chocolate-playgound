@@ -1,0 +1,10 @@
+subscription ObserveChocolates {
+  chocolatesChanged {
+    id
+    name
+    description
+    cocoaPercentage
+    priceInCents
+    currency
+  }
+}

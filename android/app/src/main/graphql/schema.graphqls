@@ -1,6 +1,7 @@
 schema {
   query: Query
   mutation: Mutation
+  subscription: Subscription
 }
 
 type Query {
@@ -10,6 +11,10 @@ type Query {
 
 type Mutation {
   createChocolate(input: CreateChocolateInput!): Chocolate! @cost(weight: "10")
+}
+
+type Subscription {
+  chocolatesChanged: [Chocolate!]! @cost(weight: "10")
 }
 
 type Chocolate {

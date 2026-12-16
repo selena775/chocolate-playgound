@@ -32,10 +32,12 @@ mutation {
 }
 ```
 
-The server generates the ID. Press **Refresh** in the app to see the new
-chocolate. Changes are in memory and are lost when the catalogue server restarts.
+The server generates the ID. The app receives the new chocolate automatically
+through its GraphQL subscription. Changes are in memory and are lost when the
+catalogue server restarts.
 Alternatively, press **Add chocolate** in the app, complete the form, and press
-**Save**. The app reloads the catalogue after saving.
+**Save**. If the subscription disconnects, press **Retry** to reconnect.
+Changes made directly through the REST API require **Refresh**.
 
 ## Run on an Android emulator
 
