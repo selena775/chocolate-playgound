@@ -2,7 +2,7 @@
     <string name="app_name">Chocolate Playground</string>
     <string name="architecture_label">Apollo Kotlin / GraphQL BFF / .NET catalogue</string>
     <string name="retry">Retry</string>
-    <string name="refresh">Refresh</string>
+    <string name="fetch_chocolates">Fetch chocolates (query)</string>
     <string name="back">Back</string>
     <string name="chocolate_not_found">Chocolate not found.</string>
     <string name="empty_catalog">No chocolates available.</string>
@@ -17,5 +17,5 @@
     <string name="save">Save</string>
     <string name="saving">Saving…</string>
     <string name="invalid_chocolate_input">Enter a name and description, cocoa from 0 to 100, a non-negative price in cents, and a three-letter uppercase currency code.</string>
-    <string name="create_error_hint">If the connection failed, the chocolate may have been saved. Go back and refresh the catalogue before trying again.</string>
+    <string name="create_error_hint">If the connection failed, the chocolate may have been saved. Go back and fetch chocolates before trying again.</string>
 </resources>

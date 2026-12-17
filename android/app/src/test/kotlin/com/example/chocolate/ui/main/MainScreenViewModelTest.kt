@@ -6,6 +6,7 @@ import com.example.chocolate.data.ChocolateRepository
 import com.example.chocolate.data.NewChocolate
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -56,24 +57,24 @@ class MainScreenViewModelTest {
     })
     advanceUntilIdle()
     assertEquals(MainScreenUiState.Error("Offline"), viewModel.uiState.value)
-    viewModel.refresh()
+    viewModel.retrySubscription()
     advanceUntilIdle()
     assertEquals(MainScreenUiState.Success(emptyList()), viewModel.uiState.value)
     assertEquals(2, attempts)
   }
 
   @Test
-  fun refreshRestartsSubscription() = runTest(dispatcher) {
+  fun retryRestartsSubscription() = runTest(dispatcher) {
     var attempts = 0
     val viewModel = MainScreenViewModel(repository {
       attempts++
       emptyList()
     })
-    viewModel.refresh()
-    viewModel.refresh()
+    viewModel.retrySubscription()
+    viewModel.retrySubscription()
     advanceUntilIdle()
     assertEquals(1, attempts)
-    viewModel.refresh()
+    viewModel.retrySubscription()
     advanceUntilIdle()
     assertEquals(2, attempts)
   }
@@ -143,7 +144,7 @@ class MainScreenViewModelTest {
     }))
     advanceUntilIdle()
     assertEquals(MainScreenUiState.Error("Disconnected"), viewModel.uiState.value)
-    viewModel.refresh()
+    viewModel.retrySubscription()
     advanceUntilIdle()
     assertEquals(MainScreenUiState.Success(listOf(first)), viewModel.uiState.value)
     updates.emit(listOf(first, second))
@@ -157,6 +158,70 @@ class MainScreenViewModelTest {
     val viewModel = MainScreenViewModel(repository(observe = { flow { emit(emptyList()) } }))
     advanceUntilIdle()
     assertEquals(MainScreenUiState.Error("The catalogue subscription ended. Please retry."), viewModel.uiState.value)
+  }
+
+  @Test
+  fun fetchRunsQueryWithoutRestartingSubscription() = runTest(dispatcher) {
+    val first = Chocolate("1", "Dark", "Rich", 70, 450, "AUD")
+    val second = Chocolate("2", "Milk", "Smooth", 35, 350, "AUD")
+    val updates = MutableSharedFlow<List<Chocolate>>(replay = 1)
+    updates.emit(listOf(first))
+    var connections = 0
+    var queries = 0
+    val viewModel = MainScreenViewModel(repository(
+      observe = { connections++; updates },
+      list = { queries++; listOf(second) },
+    ))
+    advanceUntilIdle()
+    viewModel.fetchChocolates()
+    viewModel.fetchChocolates()
+    advanceUntilIdle()
+    assertEquals(1, queries)
+    assertEquals(1, connections)
+    assertEquals(MainScreenUiState.Success(listOf(second)), viewModel.uiState.value)
+    assertEquals(CatalogQueryUiState.Idle, viewModel.queryState.value)
+    updates.emit(listOf(first, second))
+    runCurrent()
+    assertEquals(MainScreenUiState.Success(listOf(first, second)), viewModel.uiState.value)
+  }
+
+  @Test
+  fun subscriptionUpdateIsNotOverwrittenByEarlierQuery() = runTest(dispatcher) {
+    val old = Chocolate("1", "Dark", "Rich", 70, 450, "AUD")
+    val latest = Chocolate("2", "Milk", "Smooth", 35, 350, "AUD")
+    val updates = MutableSharedFlow<List<Chocolate>>(replay = 1)
+    updates.emit(listOf(old))
+    val response = CompletableDeferred<List<Chocolate>>()
+    val viewModel = MainScreenViewModel(repository(observe = { updates }, list = { response.await() }))
+    advanceUntilIdle()
+    viewModel.fetchChocolates()
+    runCurrent()
+    assertEquals(CatalogQueryUiState.Loading, viewModel.queryState.value)
+    updates.emit(listOf(latest))
+    runCurrent()
+    response.complete(listOf(old))
+    advanceUntilIdle()
+    assertEquals(MainScreenUiState.Success(listOf(latest)), viewModel.uiState.value)
+    assertEquals(CatalogQueryUiState.Idle, viewModel.queryState.value)
+  }
+
+  @Test
+  fun queryErrorDoesNotDisconnectSubscription() = runTest(dispatcher) {
+    val updates = MutableSharedFlow<List<Chocolate>>(replay = 1)
+    updates.emit(emptyList())
+    val chocolate = Chocolate("1", "Dark", "Rich", 70, 450, "AUD")
+    val viewModel = MainScreenViewModel(repository(
+      observe = { updates },
+      list = { throw IOException("Query failed") },
+    ))
+    advanceUntilIdle()
+    viewModel.fetchChocolates()
+    advanceUntilIdle()
+    assertEquals(CatalogQueryUiState.Error("Query failed"), viewModel.queryState.value)
+    assertEquals(MainScreenUiState.Success(emptyList()), viewModel.uiState.value)
+    updates.emit(listOf(chocolate))
+    runCurrent()
+    assertEquals(MainScreenUiState.Success(listOf(chocolate)), viewModel.uiState.value)
   }
 
   @Test

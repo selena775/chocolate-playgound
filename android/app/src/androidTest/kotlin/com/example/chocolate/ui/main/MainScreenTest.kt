@@ -17,14 +17,16 @@ class MainScreenTest {
   @get:Rule val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
   @Test
-  fun displaysChocolateAndRefreshAction() {
-    var refreshed = false
+  fun displaysChocolateAndFetchAction() {
+    var fetched = false
     var selectedId: String? = null
     composeTestRule.setContent {
       ChocolatePlaygroundTheme {
         MainScreen(
           MainScreenUiState.Success(listOf(Chocolate("1", "Dark", "Rich", 70, 450, "AUD"))),
-          onRefresh = { refreshed = true },
+          queryState = CatalogQueryUiState.Idle,
+          onFetch = { fetched = true },
+          onRetrySubscription = {},
           onChocolateClick = { selectedId = it },
           onAddChocolate = {},
         )
@@ -34,8 +36,8 @@ class MainScreenTest {
     composeTestRule.onNodeWithText("70% cocoa").assertExists()
     composeTestRule.onNodeWithText("Dark").performClick()
     assertTrue(selectedId == "1")
-    composeTestRule.onNodeWithText("Refresh").performClick()
-    assertTrue(refreshed)
+    composeTestRule.onNodeWithText("Fetch chocolates (query)").performClick()
+    assertTrue(fetched)
   }
 
   @Test
@@ -43,7 +45,7 @@ class MainScreenTest {
     var retried = false
     composeTestRule.setContent {
       ChocolatePlaygroundTheme {
-        MainScreen(MainScreenUiState.Error("Offline"), onRefresh = { retried = true }, onChocolateClick = {}, onAddChocolate = {})
+        MainScreen(MainScreenUiState.Error("Offline"), CatalogQueryUiState.Idle, onFetch = {}, onRetrySubscription = { retried = true }, onChocolateClick = {}, onAddChocolate = {})
       }
     }
     composeTestRule.onNodeWithText("Offline").assertExists()

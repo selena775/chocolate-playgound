@@ -37,7 +37,9 @@ through its GraphQL subscription. Changes are in memory and are lost when the
 catalogue server restarts.
 Alternatively, press **Add chocolate** in the app, complete the form, and press
 **Save**. If the subscription disconnects, press **Retry** to reconnect.
-Changes made directly through the REST API require **Refresh**.
+Press **Fetch chocolates (query)** to send a separate GraphQL HTTP request, which
+can be inspected in Proxyman. It also retrieves changes made directly through
+the REST API without disconnecting the subscription.
 
 ## Run on an Android emulator
 
