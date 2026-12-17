@@ -24,26 +24,53 @@ class MainScreenViewModel(
   val isAddingChocolate = savedStateHandle.getStateFlow("isAddingChocolate", false)
   private val mutableCreateState = MutableStateFlow<CreateChocolateUiState>(CreateChocolateUiState.Idle)
   val createState = mutableCreateState.asStateFlow()
+  private val mutableQueryState = MutableStateFlow<CatalogQueryUiState>(CatalogQueryUiState.Idle)
+  val queryState = mutableQueryState.asStateFlow()
   private var loadJob: Job? = null
+  private var queryJob: Job? = null
   private var detailJob: Job? = null
   private var createJob: Job? = null
+  private var catalogueRevision = 0L
 
   init {
-    refresh()
+    retrySubscription()
     selectedChocolateId.value?.let { loadDetail(it) }
   }
 
-  fun refresh() {
+  fun retrySubscription() {
     loadJob?.cancel()
+    catalogueRevision++
     mutableUiState.value = MainScreenUiState.Loading
     loadJob = viewModelScope.launch {
       try {
         repository.observeChocolates().collect {
+          catalogueRevision++
           mutableUiState.value = MainScreenUiState.Success(it)
         }
+        catalogueRevision++
         mutableUiState.value = MainScreenUiState.Error("The catalogue subscription ended. Please retry.")
       } catch (exception: IOException) {
+        catalogueRevision++
         mutableUiState.value = MainScreenUiState.Error(exception.message ?: "Unable to load the chocolate catalogue.")
+      }
+    }
+  }
+
+  fun fetchChocolates() {
+    if (queryJob?.isActive == true) return
+    val revision = catalogueRevision
+    mutableQueryState.value = CatalogQueryUiState.Loading
+    queryJob = viewModelScope.launch {
+      try {
+        val chocolates = repository.getChocolates()
+        if (revision == catalogueRevision) {
+          mutableUiState.value = MainScreenUiState.Success(chocolates)
+        }
+        mutableQueryState.value = CatalogQueryUiState.Idle
+      } catch (exception: IOException) {
+        mutableQueryState.value = CatalogQueryUiState.Error(
+          exception.message ?: "Unable to fetch the chocolate catalogue."
+        )
       }
     }
   }
@@ -107,6 +134,12 @@ sealed interface MainScreenUiState {
   data object Loading : MainScreenUiState
   data class Error(val message: String) : MainScreenUiState
   data class Success(val chocolates: List<Chocolate>) : MainScreenUiState
+}
+
+sealed interface CatalogQueryUiState {
+  data object Idle : CatalogQueryUiState
+  data object Loading : CatalogQueryUiState
+  data class Error(val message: String) : CatalogQueryUiState
 }
 
 sealed interface ChocolateDetailUiState {

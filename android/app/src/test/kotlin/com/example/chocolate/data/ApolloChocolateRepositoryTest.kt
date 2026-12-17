@@ -36,6 +36,7 @@ class ApolloChocolateRepositoryTest {
     """.trimIndent()))
     assertEquals(listOf(Chocolate("dark-70", "Dark", "Rich", 70, 450, "AUD")), repository.getChocolates())
     val request = server.takeRequest()
+    assertEquals("POST", request.method)
     assertEquals("/graphql", request.url.encodedPath)
     assertTrue(requireNotNull(request.body).utf8().contains("GetChocolates"))
   }
