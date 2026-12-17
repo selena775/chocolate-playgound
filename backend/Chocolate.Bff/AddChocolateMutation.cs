@@ -9,7 +9,7 @@ public sealed partial class AddChocolateMutation
         [Service] CatalogUpdates updates,
         CancellationToken cancellationToken)
     {
-        var chocolate = await CatalogGraphQLErrors.Execute(() => catalog.CreateChocolateAsync(input, cancellationToken));
+        var chocolate = await CatalogGraphQLExceptionHandler.ExecuteAsync(() => catalog.CreateChocolateAsync(input, cancellationToken));
         updates.Publish();
         return chocolate;
     }

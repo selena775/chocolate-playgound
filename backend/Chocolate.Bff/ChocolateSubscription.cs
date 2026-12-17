@@ -10,7 +10,7 @@ public sealed partial class ChocolateSubscription
         [EventMessage] bool changed,
         [Service] CatalogClient catalog,
         CancellationToken cancellationToken) =>
-        CatalogGraphQLErrors.Execute(() => catalog.GetChocolatesAsync(cancellationToken));
+        CatalogGraphQLExceptionHandler.ExecuteAsync(() => catalog.GetChocolatesAsync(cancellationToken));
 
     public static ISourceStream<bool> SubscribeToChocolates([Service] CatalogUpdates updates) => updates.Subscribe();
 }

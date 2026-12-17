@@ -102,7 +102,7 @@ validated configuration, and logged failures with a `CATALOG_UNAVAILABLE` GraphQ
 Its query, mutation, and subscription classes use Hot Chocolate type attributes. The
 `HotChocolate.Types.Analyzers` source generator creates `AddBffTypes()`, which registers
 those classes in `Program.cs`. In the BFF's `GraphQL` folder, `ChocolateType` configures
-the plain `Chocolate` record, and `CatalogGraphQLErrors` translates catalogue exceptions
+the plain `Chocolate` record, and `CatalogGraphQLExceptionHandler` translates catalogue exceptions
 into GraphQL errors. The catalogue client and its data models do not depend on Hot Chocolate.
 
 To run services independently in separate terminals:

@@ -6,5 +6,5 @@ public sealed partial class Query
     public Task<IReadOnlyList<Chocolate>> GetChocolatesAsync(
         [Service] CatalogClient catalog,
         CancellationToken cancellationToken) =>
-        CatalogGraphQLErrors.Execute(() => catalog.GetChocolatesAsync(cancellationToken));
+        CatalogGraphQLExceptionHandler.ExecuteAsync(() => catalog.GetChocolatesAsync(cancellationToken));
 }

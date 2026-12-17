@@ -1,8 +1,8 @@
 namespace Chocolate.Bff;
 
-internal static class CatalogGraphQLErrors
+internal static class CatalogGraphQLExceptionHandler
 {
-    public static async Task<T> Execute<T>(Func<Task<T>> operation)
+    public static async Task<T> ExecuteAsync<T>(Func<Task<T>> operation)
     {
         try
         {

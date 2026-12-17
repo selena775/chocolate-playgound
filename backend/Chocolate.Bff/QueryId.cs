@@ -7,5 +7,5 @@ public sealed partial class QueryId
         [Service] CatalogClient catalog,
         string id,
         CancellationToken cancellationToken) =>
-        CatalogGraphQLErrors.Execute(() => catalog.GetChocolateByIdAsync(id, cancellationToken));
+        CatalogGraphQLExceptionHandler.ExecuteAsync(() => catalog.GetChocolateByIdAsync(id, cancellationToken));
 }
