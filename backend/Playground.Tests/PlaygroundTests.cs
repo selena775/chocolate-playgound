@@ -39,7 +39,7 @@ public sealed class PlaygroundTests
             """, timeout.Token);
         using (var initial = await Receive(socket, timeout.Token))
         {
-            Assert.Equal("next", initial.RootElement.GetProperty("type").GetString());
+            Assert.True(initial.RootElement.GetProperty("type").GetString() == "next", initial.RootElement.ToString());
             Assert.Equal(3, initial.RootElement.GetProperty("payload").GetProperty("data")
                 .GetProperty("chocolatesChanged").GetArrayLength());
         }
@@ -58,6 +58,52 @@ public sealed class PlaygroundTests
         var chocolates = update.RootElement.GetProperty("payload").GetProperty("data").GetProperty("chocolatesChanged");
         Assert.Equal(4, chocolates.GetArrayLength());
         Assert.Contains(chocolates.EnumerateArray(), item => item.GetProperty("id").GetString() == id);
+    }
+
+    [Fact]
+    public async Task SubscriptionReportsUpstreamFailuresWithoutLeakingDetails()
+    {
+        using var upstream = new HttpClient(new FailingHandler("down")) { BaseAddress = new Uri("http://catalog.test") };
+        await using var bff = CreateBff(upstream);
+        var socketClient = bff.Server.CreateWebSocketClient();
+        socketClient.ConfigureRequest = request => request.Headers["Sec-WebSocket-Protocol"] = "graphql-transport-ws";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var socket = await socketClient.ConnectAsync(new Uri("ws://localhost/graphql"), timeout.Token);
+
+        await Send(socket, """{"type":"connection_init"}""", timeout.Token);
+        using var ack = await Receive(socket, timeout.Token);
+        Assert.Equal("connection_ack", ack.RootElement.GetProperty("type").GetString());
+        await Send(socket, """
+            {"id":"1","type":"subscribe","payload":{"query":"subscription { chocolatesChanged { id } }"}}
+            """, timeout.Token);
+        using var result = await Receive(socket, timeout.Token);
+        Assert.Equal("next", result.RootElement.GetProperty("type").GetString());
+        var error = result.RootElement.GetProperty("payload").GetProperty("errors")[0];
+        Assert.Equal("CATALOG_UNAVAILABLE", error.GetProperty("extensions").GetProperty("code").GetString());
+        Assert.Equal("The chocolate catalogue is unavailable. Please try again.", error.GetProperty("message").GetString());
+        Assert.DoesNotContain("private upstream details", result.RootElement.ToString());
+    }
+
+    [Fact]
+    public async Task CatalogClientReportsFailuresWithoutGraphqlExceptions()
+    {
+        using var upstream = new HttpClient(new FailingHandler("down")) { BaseAddress = new Uri("http://catalog.test") };
+        var catalog = new CatalogClient(upstream, Microsoft.Extensions.Logging.Abstractions.NullLogger<CatalogClient>.Instance);
+
+        var exception = await Assert.ThrowsAsync<CatalogUnavailableException>(
+            () => catalog.GetChocolatesAsync(CancellationToken.None));
+        Assert.IsType<HttpRequestException>(exception.InnerException);
+    }
+
+    [Fact]
+    public async Task CatalogClientReportsInvalidInputWithoutGraphqlExceptions()
+    {
+        await using var catalog = new WebApplicationFactory<Catalog.Api.Program>();
+        using var upstream = catalog.CreateClient();
+        var client = new CatalogClient(upstream, Microsoft.Extensions.Logging.Abstractions.NullLogger<CatalogClient>.Instance);
+
+        await Assert.ThrowsAsync<InvalidChocolateException>(() => client.CreateChocolateAsync(
+            new Chocolate.Bff.CreateChocolateInput("", "Description", 70, 450, "AUD"), CancellationToken.None));
     }
 
     private static Task Send(WebSocket socket, string message, CancellationToken cancellationToken) =>

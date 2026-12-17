@@ -1,10 +1,11 @@
 namespace Chocolate.Bff;
 
-[HotChocolate.Types.ExtendObjectType(typeof(Query))]
-public sealed class QueryId
+[QueryType]
+public sealed partial class QueryId
 {
     public Task<Chocolate?> GetChocolateByIdAsync(
         [Service] CatalogClient catalog,
         string id,
-        CancellationToken cancellationToken) => catalog.GetChocolateByIdAsync(id, cancellationToken);
+        CancellationToken cancellationToken) =>
+        CatalogGraphQLExceptionHandler.ExecuteAsync(() => catalog.GetChocolateByIdAsync(id, cancellationToken));
 }

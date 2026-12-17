@@ -9,7 +9,7 @@ public sealed class CatalogOptions
 }
 
 public sealed record Chocolate(
-    [property: ID] string Id,
+    string Id,
     string Name,
     string Description,
     int CocoaPercentage,
@@ -37,10 +37,7 @@ public sealed class CatalogClient(HttpClient httpClient, ILogger<CatalogClient> 
             || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
             logger.LogError(exception, "Failed to fetch chocolates from the catalogue API.");
-            throw new GraphQLException(ErrorBuilder.New()
-                .SetMessage("The chocolate catalogue is unavailable. Please try again.")
-                .SetCode("CATALOG_UNAVAILABLE")
-                .Build());
+            throw new CatalogUnavailableException(exception);
         }
     }
 
@@ -69,10 +66,7 @@ public sealed class CatalogClient(HttpClient httpClient, ILogger<CatalogClient> 
             || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
             logger.LogError(exception, "Failed to fetch chocolate by ID {Id} from the catalogue API.", id);
-            throw new GraphQLException(ErrorBuilder.New()
-                .SetMessage("The chocolate catalogue is unavailable. Please try again.")
-                .SetCode("CATALOG_UNAVAILABLE")
-                .Build());
+            throw new CatalogUnavailableException(exception);
         }
     }
 
@@ -83,10 +77,7 @@ public sealed class CatalogClient(HttpClient httpClient, ILogger<CatalogClient> 
             using var response = await httpClient.PostAsJsonAsync("/api/chocolates", input, cancellationToken);
             if (response.StatusCode == HttpStatusCode.BadRequest)
             {
-                throw new GraphQLException(ErrorBuilder.New()
-                    .SetMessage("Name and description are required; cocoa must be 0-100, price must be non-negative, and currency must be a supported uppercase ISO code.")
-                    .SetCode("BAD_USER_INPUT")
-                    .Build());
+                throw new InvalidChocolateException();
             }
 
             response.EnsureSuccessStatusCode();
@@ -98,10 +89,13 @@ public sealed class CatalogClient(HttpClient httpClient, ILogger<CatalogClient> 
             || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
             logger.LogError(exception, "Failed to create a chocolate in the catalogue API.");
-            throw new GraphQLException(ErrorBuilder.New()
-                .SetMessage("The chocolate catalogue is unavailable. Please try again.")
-                .SetCode("CATALOG_UNAVAILABLE")
-                .Build());
+            throw new CatalogUnavailableException(exception);
         }
     }
 }
+
+public sealed class CatalogUnavailableException(Exception innerException)
+    : Exception("The chocolate catalogue is unavailable. Please try again.", innerException);
+
+public sealed class InvalidChocolateException()
+    : Exception("Name and description are required; cocoa must be 0-100, price must be non-negative, and currency must be a supported uppercase ISO code.");
