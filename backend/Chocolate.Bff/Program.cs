@@ -22,10 +22,8 @@ public class Program
         builder.Services.AddProblemDetails();
         builder.Services.AddSingleton<CatalogUpdates>();
         builder.AddGraphQL()
-            .AddQueryType<Query>()
-            .AddMutationType<AddChocolateMutation>()
-            .AddSubscriptionType<ChocolateSubscription>()
-            .AddTypeExtension<QueryId>()
+            .AddBffTypes()
+            .AddType<ChocolateType>()
             .ModifyRequestOptions(options => options.IncludeExceptionDetails = builder.Environment.IsDevelopment());
 
         var app = builder.Build();

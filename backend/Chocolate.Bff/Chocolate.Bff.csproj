@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <PackageReference Include="HotChocolate.AspNetCore" Version="16.8.2" />
+    <PackageReference Include="HotChocolate.Types.Analyzers" Version="16.8.2" PrivateAssets="all" />
   </ItemGroup>
 
 </Project>
