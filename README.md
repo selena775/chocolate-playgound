@@ -91,7 +91,7 @@ subscription {
 The subscription emits the current catalogue on connection and after successful
 `createChocolate` mutations. It uses a WebSocket and a single BFF's in-memory
 notifications. Direct writes to the REST API do not trigger notifications;
-use Refresh to reconnect and retrieve the latest snapshot. If the connection
+use **Fetch chocolates (query)** to retrieve the latest snapshot over HTTP. If the connection
 fails, the app displays an error and Retry reconnects. Restarting the backend
 also requires reconnecting.
 
@@ -119,8 +119,10 @@ Launch profiles are not used by these commands.
 ## Run Android
 
 Open **`android/`** in Android Studio, sync Gradle, and run `app` on an emulator.
-The screen observes a `Flow<List<Chocolate>>` backed by the BFF subscription and offers Refresh
-and Retry. Use **Add chocolate** to create an item through the GraphQL mutation. Tap a chocolate
+The screen observes a `Flow<List<Chocolate>>` backed by the BFF subscription. **Fetch chocolates
+(query)** sends a separate HTTP query without disconnecting the subscription, so its request and
+response can be inspected in Proxyman. Retry reconnects the subscription if it fails.
+Use **Add chocolate** to create an item through the GraphQL mutation. Tap a chocolate
 to load its details with the `chocolateById` query; use Back to return to the catalogue.
 The query returns a nullable chocolate: an unknown ID produces `null`, while upstream
 failures produce a GraphQL error.
@@ -183,7 +185,7 @@ subscription test creates a chocolate in the running in-memory catalogue.
 
 .NET integration tests exercise the real BFF-to-REST pipeline in memory and verify upstream
 failure reporting. Android JVM tests cover generated Apollo requests, response mapping,
-GraphQL/HTTP errors, ViewModel loading, retry, duplicate refresh, and cancellation.
+GraphQL/HTTP errors, ViewModel loading, retry, duplicate queries, and cancellation.
 
 ## Design choices
 

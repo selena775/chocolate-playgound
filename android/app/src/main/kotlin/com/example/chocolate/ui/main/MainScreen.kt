@@ -36,6 +36,7 @@ import java.util.Currency
 @Composable
 fun MainScreen(viewModel: MainScreenViewModel) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
+  val queryState by viewModel.queryState.collectAsStateWithLifecycle()
   val selectedId by viewModel.selectedChocolateId.collectAsStateWithLifecycle()
   val detailState by viewModel.detailState.collectAsStateWithLifecycle()
   val isAdding by viewModel.isAddingChocolate.collectAsStateWithLifecycle()
@@ -46,7 +47,10 @@ fun MainScreen(viewModel: MainScreenViewModel) {
     AddChocolateScreen(createState, viewModel::closeAddChocolate, viewModel::createChocolate)
   } else if (selectedId == null) {
     stateHolder.SaveableStateProvider("catalogue") {
-      MainScreen(state, viewModel::refresh, viewModel::selectChocolate, viewModel::openAddChocolate)
+      MainScreen(
+        state, queryState, viewModel::fetchChocolates, viewModel::retrySubscription,
+        viewModel::selectChocolate, viewModel::openAddChocolate,
+      )
     }
   } else {
     BackHandler(onBack = viewModel::closeDetail)
@@ -57,7 +61,9 @@ fun MainScreen(viewModel: MainScreenViewModel) {
 @Composable
 internal fun MainScreen(
   state: MainScreenUiState,
-  onRefresh: () -> Unit,
+  queryState: CatalogQueryUiState,
+  onFetch: () -> Unit,
+  onRetrySubscription: () -> Unit,
   onChocolateClick: (String) -> Unit,
   onAddChocolate: () -> Unit,
   modifier: Modifier = Modifier,
@@ -80,10 +86,15 @@ internal fun MainScreen(
         is MainScreenUiState.Error -> {
           Text(state.message, color = MaterialTheme.colorScheme.error)
           Text(stringResource(R.string.connection_hint))
-          Button(onClick = onRefresh) { Text(stringResource(R.string.retry)) }
+          Button(onClick = onRetrySubscription) { Text(stringResource(R.string.retry)) }
         }
         is MainScreenUiState.Success -> {
-          Button(onClick = onRefresh) { Text(stringResource(R.string.refresh)) }
+          Button(onClick = onFetch, enabled = queryState != CatalogQueryUiState.Loading) {
+            Text(stringResource(R.string.fetch_chocolates))
+          }
+          if (queryState is CatalogQueryUiState.Error) {
+            Text(queryState.message, color = MaterialTheme.colorScheme.error)
+          }
           if (state.chocolates.isEmpty()) {
             Text(stringResource(R.string.empty_catalog))
           }
